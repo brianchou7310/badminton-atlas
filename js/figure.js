@@ -1,7 +1,7 @@
 // 球員（Microsoft Rocketbox，MIT）、球拍與羽球的外型。骨頭的位置與旋轉由 rig.js 算好，這裡只負責貼上去。
 import * as THREE from '../vendor/three.module.min.js';
 import { PLAYER } from '../model/player.js';
-import { J } from './rig.js';
+import { J, B as RB } from './rig.js';
 
 export const COL = { hot: 0xff4a1c, frame: 0xf7f6f0, grip: 0xf2f2ee, court: 0x067a52 };
 const D = Math.PI / 180, V = (...a) => new THREE.Vector3(...a);
@@ -40,25 +40,54 @@ export class Figure {
       m.normalScale.set(1, 1); rimLight(m, .32, 0xbff5e0);
       const mesh = new THREE.SkinnedMesh(g, m); mesh.frustumCulled = false; mesh.castShadow = mesh.receiveShadow = true; mesh.bind(this.skel, new THREE.Matrix4()); this.group.add(mesh);
     }
-    // 手指：右手握拍、左手自然放鬆。角度單位為度，依序是三個指節
-    const fist = { 1: [46, 62, 34], 2: [62, 74, 40], 3: [68, 78, 42], 4: [70, 74, 40] }, loose = { 1: [14, 22, 14], 2: [22, 28, 18], 3: [28, 32, 20], 4: [32, 34, 20] };
-    this.fing = [];
-    for (const [s, set] of [['R', fist], ['L', loose]]) {
-      const W = J[s + '_Hand'], a = V().subVectors(J[s + '_Finger2'], W).normalize(), t = V().subVectors(J[s + '_Finger1'], J[s + '_Finger4']); t.addScaledVector(a, -t.dot(a)).normalize(); const p = V().crossVectors(t, a).multiplyScalar(s === 'R' ? 1 : -1);
-      for (let f = 1; f <= 4; f++) { const dir = V().subVectors(J[`${s}_Finger${f}1`], J[`${s}_Finger${f}`]).normalize(), ax = V().crossVectors(dir, p).normalize(); ['', '1', '2'].forEach((j, i) => this.fing.push([this.idx[`${s}_Finger${f}${j}`], this.idx[i ? `${s}_Finger${f}${['', '1'][i - 1]}` : s + '_Hand'], new THREE.Quaternion().setFromAxisAngle(ax, set[f][i] * D)])); }
-      // 拇指：往掌心前方對過去
-      const d0 = V().subVectors(J[s + '_Finger01'], J[s + '_Finger0']).normalize(), sg = s === 'R' ? 1 : -1, ax = V().crossVectors(d0, p).normalize(), grip = s === 'R';
-      const q0 = new THREE.Quaternion().setFromAxisAngle(a, sg * (grip ? 34 : 6) * D).multiply(new THREE.Quaternion().setFromAxisAngle(ax, (grip ? 16 : 4) * D));
-      [q0, new THREE.Quaternion().setFromAxisAngle(V().crossVectors(d0, V().copy(t).multiplyScalar(-1).addScaledVector(p, .6)).normalize(), (grip ? 34 : 12) * D), new THREE.Quaternion().setFromAxisAngle(V().crossVectors(d0, V().copy(t).multiplyScalar(-1).addScaledVector(p, .6)).normalize(), (grip ? 38 : 14) * D)]
-        .forEach((q, i) => this.fing.push([this.idx[`${s}_Finger0${['', '1', '2'][i]}`], this.idx[i ? `${s}_Finger0${['', '1'][i - 1]}` : s + '_Hand'], q]));
-    }
+    // 手指。左手自然放鬆；右手依正手、反手兩種握法，從指根開始一節一節彎到碰到拍柄為止
+    this.fing = { L: this.#hand('L', null), fh: this.#hand('R', 'fh'), bh: this.#hand('R', 'bh') }; this.setGrip('fh'); this.fq = new THREE.Quaternion(); this.f0 = new THREE.Quaternion();
     this.main = Object.keys(this.idx).filter(b => !/Finger/.test(b)); this.m = new THREE.Matrix4(); this.t = V(); this.B = PLAYER.bones.map(b => J[b]);
+  }
+
+  setGrip(g) { this.grip = g; }
+
+  // 回傳每一節手指相對上一節的旋轉。座標沿用模型綁定姿勢：a 指向指尖、t 指向拇指側、p 掌心朝外
+  #hand(s, grip) {
+    const W = J[s + '_Hand'], a = V().subVectors(J[s + '_Finger2'], W).normalize(), t = V().subVectors(J[s + '_Finger1'], J[s + '_Finger4']); t.addScaledVector(a, -t.dot(a)).normalize();
+    const p = V().crossVectors(t, a).multiplyScalar(s === 'R' ? 1 : -1), out = [], Qt = (ax, deg) => new THREE.Quaternion().setFromAxisAngle(ax, deg * D), nm = (f, i) => `${s}_Finger${f}${['', '1', '2'][i]}`;
+    const push = (f, i, q) => out.push([this.idx[nm(f, i)], this.idx[i ? nm(f, i - 1) : s + '_Hand'], q]);
+    const pts = f => { const P = [0, 1, 2].map(i => J[nm(f, i)].clone()); P.push(P[2].clone().addScaledVector(V().subVectors(P[2], P[1]).normalize(), f ? .024 : .026)); return P; };
+    const loose = { 1: [14, 22, 14], 2: [22, 28, 18], 3: [28, 32, 20], 4: [32, 34, 20] };
+    // 拍柄軸線（在手的座標裡固定不動）
+    const G = W.clone().addScaledVector(a, RB.ga).addScaledVector(p, RB.gp), ax = t.clone().multiplyScalar(Math.cos(RB.be)).addScaledVector(a, Math.sin(RB.be)), R = .0142;
+    const segD = (A, C) => { let m = 9; for (let i = 0; i <= 6; i++) { const q = A.clone().lerp(C, i / 6).sub(G); q.addScaledVector(ax, -q.dot(ax)); m = Math.min(m, q.length()); } return m; };
+    for (let f = 1; f <= 4; f++) {
+      const P = pts(f), dir = V().subVectors(P[1], P[0]).normalize(), fx = V().crossVectors(dir, p).normalize();
+      if (!grip) { loose[f].forEach((d, i) => push(f, i, Qt(fx, d))); continue; }
+      // 食指往前伸、和中指分開（扣扳機的樣子）；其餘三指靠攏
+      const spread = { fh: [0, 13, 1, -4, -8], bh: [0, 5, 0, -4, -8] }[grip][f], fat = [0, .0088, .0092, .0088, .0078][f], q0 = Qt(p, s === 'R' ? spread : -spread), acc = q0.clone(), cur = [P[0].clone()], qs = [];
+      const max = [[0, 62, 74, 80, 84], [0, 96, 100, 100, 96], [0, 58, 64, 64, 60]];
+      for (let i = 0; i < 3; i++) {
+        const seg = V().subVectors(P[i + 1], P[i]), rest = P.slice(i + 1).map((x, k) => V().subVectors(x, P[i + k])); let ang = 0;
+        for (let d = 0; d <= max[i][f]; d += 1) { const q = acc.clone().multiply(Qt(fx, d)); const E = cur[i].clone().add(seg.clone().applyQuaternion(q)); ang = d; if (segD(cur[i].clone().lerp(E, [.45, .6, .72][i]), E) < R + fat) break; }
+        qs.push(ang); acc.multiply(Qt(fx, ang)); cur.push(cur[i].clone().add(seg.applyQuaternion(acc)));
+      }
+      push(f, 0, q0.multiply(Qt(fx, qs[0]))); push(f, 1, Qt(fx, qs[1])); push(f, 2, Qt(fx, qs[2]));
+    }
+    // 拇指
+    const P = pts(0), d0 = V().subVectors(P[1], P[0]).normalize(), tb = V().crossVectors(d0, V().copy(t).multiplyScalar(-1).addScaledVector(p, .6)).normalize();
+    if (!grip) { push(0, 0, Qt(a, s === 'R' ? 6 : -6).multiply(Qt(V().crossVectors(d0, p).normalize(), 4))); push(0, 1, Qt(tb, 12)); push(0, 2, Qt(tb, 14)); return out; }
+    // 正手：拇指斜搭在拍柄側面，和食指成 V 字；反手：指腹平貼寬面、順著拍柄往前頂
+    const goal = { fh: { side: .82, up: .5, along: .030, dir: .62 }, bh: { side: 1, up: .12, along: .046, dir: .97 } }[grip];
+    const out1 = p.clone().addScaledVector(ax, -p.dot(ax)).normalize(), up = V().crossVectors(ax, out1).normalize(); if (up.dot(t) < 0) up.negate();
+    const rad = out1.clone().multiplyScalar(goal.side).addScaledVector(up, goal.up).normalize(), pad = G.clone().addScaledVector(ax, goal.along).addScaledVector(rad, R + .0095);
+    const e1 = d0, e2 = V().crossVectors(d0, p).normalize(), e3 = V().crossVectors(e1, e2);
+    const fk = x => { const q = Qt(e1, x[0]).multiply(Qt(e2, x[1])).multiply(Qt(e3, x[2])), q1 = q.clone().multiply(Qt(tb, x[3])), q2 = q1.clone().multiply(Qt(tb, x[4])); const A = P[0].clone().add(V().subVectors(P[1], P[0]).applyQuaternion(q)), C = A.clone().add(V().subVectors(P[2], P[1]).applyQuaternion(q1)), E = C.clone().add(V().subVectors(P[3], P[2]).applyQuaternion(q2)); return { q, A, C, E }; };
+    const cost = x => { const k = fk(x), m = k.C.clone().lerp(k.E, .55), dr = V().subVectors(k.E, k.C).normalize(), lim = (v, a, b) => (v < a ? a - v : v > b ? v - b : 0) ** 2; return m.distanceToSquared(pad) * 1e6 + (goal.dir - dr.dot(ax)) ** 2 * 60 + Math.max(0, R + .009 - segD(k.A, k.C)) ** 2 * 2e6 + (x[0] ** 2 + x[1] ** 2 + x[2] ** 2) * .002 + lim(x[3], -8, 55) + lim(x[4], -12, 60); };
+    let x = [0, 0, 0, 15, 15], c = cost(x), st = 24; while (st > .2) { let ok = false; for (let i = 0; i < 5; i++) for (const g of [st, -st]) { const y = x.slice(); y[i] += g; const v = cost(y); if (v < c) { c = v; x = y; ok = true; } } if (!ok) st *= .6; }
+    push(0, 0, fk(x).q); push(0, 1, Qt(tb, x[3])); push(0, 2, Qt(tb, x[4])); return out;
   }
 
   update(o, bend, dent) {
     const { p, q, B } = this;
     for (const b of this.main) { const i = this.idx[b]; p[i].copy(o.p[b]); q[i].copy(o.d[b]); }
-    for (const [i, par, r] of this.fing) { q[i].copy(q[par]).multiply(r); p[i].copy(B[i]).sub(B[par]).applyQuaternion(q[par]).add(p[par]); }
+    for (const h of [this.fing.L, this.fing[this.grip]]) for (const [i, par, r] of h) { q[i].copy(q[par]).multiply(h === this.fing.L && o.lw > 0 ? this.fq.copy(r).slerp(this.f0, o.lw * .9) : r); /* 撐地時左手攤平 */ p[i].copy(B[i]).sub(B[par]).applyQuaternion(q[par]).add(p[par]); }
     for (let i = 0; i < B.length; i++) { const m = this.bones[i].matrixWorld.makeRotationFromQuaternion(q[i]); this.t.copy(B[i]).applyMatrix4(m); m.setPosition(p[i].x - this.t.x, p[i].y - this.t.y, p[i].z - this.t.z); }
     this.skel.update();
     this.racket.group.position.copy(o.haR); this.racket.group.quaternion.copy(o.rq); this.racket.set(bend, dent, o);

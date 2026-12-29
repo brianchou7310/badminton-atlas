@@ -9,7 +9,7 @@ const dist = (a, b) => J[a].distanceTo(J[b]);
 export const B = {
   ua: dist('R_UpperArm', 'R_Forearm'), fa: dist('R_Forearm', 'R_Hand'), th: dist('R_Thigh', 'R_Calf'), sh: dist('R_Calf', 'R_Foot'),
   ank: J.R_Foot.y - .003, ball: Math.hypot(J.R_Toe0.x - J.R_Foot.x, J.R_Toe0.z - J.R_Foot.z), hip: J.Pelvis.y,
-  grip: .455, ga: .083, gp: .027 // 拍柄握點到拍面中心、握點相對手腕（沿手掌、離掌心）
+  grip: .455, ga: .083, gp: .027, be: 42 * D // 拍柄握點到拍面中心、握點相對手腕（沿手掌、離掌心）、拍柄斜放在手掌的角度
 };
 const REACH = B.ua + B.fa + B.ga * .85, LEG = (B.th + B.sh) * .994, HS = .965;
 
@@ -17,38 +17,44 @@ const toWorld = (v, turn) => { const c = Math.cos(turn * D), s = Math.sin(turn *
 const unit = v => { const l = Math.hypot(v[0], v[1], v[2]) || 1; return [v[0] / l, v[1] / l, v[2] / l]; };
 export const C = (...v) => { v.court = true; return v; }; // 以球場方向為準的向量；沒包的以胸口方向為準
 
-const basis = (x, y, z, out) => out.setFromRotationMatrix(new THREE.Matrix4().makeBasis(x, y, z));
-const racketQ = (rk, n) => { const y = V(...rk).normalize(), z = V(...n); z.addScaledVector(y, -z.dot(y)); if (z.lengthSq() < 1e-6) z.set(y.y, -y.x, 0); z.normalize(); return basis(V().crossVectors(y, z), y, z, Q()); };
 
-// 影格 → 軌道。hit：物理求出的擊球瞬間 {rk, n, s}（球拍方向、拍面法線、拍頭行進方向）
-export function compile(keys, sx, sz, { bh = false, hit = null, air = null } = {}) {
-  let cur = {}, pq = null; const sg = bh ? -1 : 1;
+// 影格 → 軌道。右手臂存的是關節角度（前臂旋轉、手腕伸屈、尺橈偏、握拍轉角、手肘擺角），
+// 由 tools/armsolve.mjs 依人體活動範圍解出；球拍的方向是這些角度推出來的結果。
+const NC = 41, JQ = [13, 14, 15, 16, 36];
+export const LIM = { tw: [-82, 85], e: [-45, 58], d: [-16, 30], grip: { fh: [0, 20], bh: [28, 20] } }; // 度：旋前(-)旋後(+)、屈(-)伸(+)、橈偏(-)尺偏(+)、握拍轉角 [中心, 範圍]
+export function compile(keys, sx, sz, { bh = false, hit = null } = {}) {
+  let cur = {}; const sg = bh ? -1 : 1;
   const rows = keys.map(k => {
     cur = { ...cur, pt: undefined, ...k }; const q = cur, ct = q.ct;
     const arm = a => { const u = unit(a), e = (a[3] ?? .9) * REACH; return toWorld([u[0] * e, u[1] * e, u[2] * e], a.court ? 0 : ct); };
     const w = v => toWorld(unit(v), v.court ? 0 : ct), foot = f => [sx + f[0], sz - f[1], f[3] || 0, f[2] || 0, f[4] || 0];
-    const at0 = hit && Math.abs(k.t) < 1e-9, rk = at0 ? hit.rk : w(q.rk), n = at0 ? hit.n : w(q.rn);
-    const rq = racketQ(rk, [n[0] * sg, n[1] * sg, n[2] * sg]); if (pq && rq.dot(pq) < 0) rq.set(-rq.x, -rq.y, -rq.z, -rq.w); pq = rq;
-    return { t: k.t, v: [sx + q.p[0], q.h * HS, sz - q.p[1], q.turn, ct, q.lean, q.side || 0, ...arm(q.ra), ...w(q.rp), rq.x, rq.y, rq.z, rq.w,
-      ...arm(q.la), ...w(q.lp), ...foot(q.fl), ...foot(q.fr), q.look ?? 1, q.pt ?? q.lean * .38, q.hold ?? 0] };
+    const at0 = !!hit && Math.abs(k.t) < 1e-9, n = at0 ? hit.n : w(q.rn), lh = q.lh || [0, 0, 0];
+    return { t: k.t, goal: { rk: w(q.rk), rn: [n[0] * sg, n[1] * sg, n[2] * sg], hit: at0 }, v: [sx + q.p[0], q.h * HS, sz - q.p[1], q.turn, ct, q.lean, q.side || 0, ...arm(q.ra), ...w(q.rp), 0, 0, 0, 0,
+      ...arm(q.la), ...w(q.lp), ...foot(q.fl), ...foot(q.fr), q.look ?? 1, q.pt ?? q.lean * .38, q.hold ?? 0, 0, sx + lh[0], lh[1], sz - lh[2], q.lw || 0] };
   });
-  const n = rows.length, m = rows[0].v.length, T = rows.map(r => r.t), tan = rows.map(() => new Float64Array(m));
-  const mono = c => c === 1 || c >= 23; // 腳與骨盆高度用單調樣條，踩定時才不會滑步或陷地
+  return { T: rows.map(r => r.t), rows, tan: rows.map(() => new Float64Array(NC)), m: NC, bh, air: null, warp: null };
+}
+export const setJoints = (tr, q) => q.forEach((r, i) => JQ.forEach((c, j) => { tr.rows[i].v[c] = r[j] * D; }));
+
+// 各通道的切線。hit：物理求出的 {n, s, vh}，擊球瞬間拍頭必須沿著 s 前進
+export function tangents(tr, hit, o) {
+  const { T, rows, tan, m } = tr, n = rows.length, mono = c => c === 1 || (c >= 23 && c !== 36); // 腳與骨盆高度用單調樣條，踩定時才不會滑步或陷地
   for (let c = 0; c < m; c++) for (let i = 1; i < n - 1; i++) {
     const h0 = T[i] - T[i - 1], h1 = T[i + 1] - T[i], d0 = (rows[i].v[c] - rows[i - 1].v[c]) / h0, d1 = (rows[i + 1].v[c] - rows[i].v[c]) / h1;
     tan[i][c] = mono(c) ? (d0 * d1 <= 0 ? 0 : 3 * (h0 + h1) / ((2 * h1 + h0) / d0 + (h1 + 2 * h0) / d1)) : (d0 * h1 + d1 * h0) / (h0 + h1);
   }
-  const hi = T.findIndex(t => Math.abs(t) < 1e-9);
-  if (hit && hi > 0) { // 擊球瞬間拍頭必須沿著 s 前進：改寫球拍旋轉與手的切線
-    const q0 = new THREE.Quaternion(...rows[hi].v.slice(13, 17)), d = tan[hi], dq = new THREE.Quaternion(d[13], d[14], d[15], d[16]);
-    const om = dq.multiply(q0.clone().conjugate()), w = 2 * Math.hypot(om.x, om.y, om.z), s = V(...hit.s), ax = V(...hit.rk).cross(s).normalize();
-    const r = new THREE.Quaternion(ax.x * w / 2, ax.y * w / 2, ax.z * w / 2, 0).multiply(q0); d[13] = r.x; d[14] = r.y; d[15] = r.z; d[16] = r.w;
-    const hv = Math.max(.2, Math.hypot(d[7], d[8], d[9])); for (const [i, a] of [[7, 'x'], [8, 'y'], [9, 'z']]) d[i] = s[a] * hv;
-  }
-  return { T, rows, tan, m, bh, air, warp: null, rho: null };
+  const hi = T.findIndex(t => Math.abs(t) < 1e-9); if (!hit || hi <= 0) return tr;
+  // 用最小的改動，把手臂各關節的速度湊成拍頭要的方向：手 (m/s)、前臂與手腕 (rad/s)
+  const d = tan[hi], ch = [7, 8, 9, 13, 14, 15], W = [1, 1, 1, 90, 60, 60], e = .001;
+  const vel = () => { evaluate(tr, e, o); const a = o.hub.clone(); evaluate(tr, -e, o); return a.sub(o.hub).multiplyScalar(.5 / e); };
+  const v0 = vel(), s = V(...hit.s), col = ch.map(c => { const k = c > 9 ? 4 : .5; d[c] += k; const v = vel().sub(v0).multiplyScalar(1 / k); d[c] -= k; return v; });
+  const want = s.clone().multiplyScalar(Math.max(.25, v0.dot(s), v0.length() * .6)).sub(v0), A = new THREE.Matrix3(), el = A.elements; el.fill(0);
+  col.forEach((v, j) => { const g = v.toArray(); for (let r = 0; r < 3; r++) for (let c = 0; c < 3; c++) el[c * 3 + r] += g[r] * g[c] * W[j]; }); el[0] += 1e-6; el[4] += 1e-6; el[8] += 1e-6;
+  const y = want.applyMatrix3(A.invert()); ch.forEach((c, j) => { d[c] += W[j] * col[j].dot(y); });
+  return tr;
 }
 
-const buf = new Float64Array(40);
+const buf = new Float64Array(48);
 function sample(tr, t) {
   const { T, rows, tan, m } = tr, n = T.length;
   if (t <= T[0]) { for (let c = 0; c < m; c++) buf[c] = rows[0].v[c]; return buf; }
@@ -91,31 +97,27 @@ for (const s of ['R', 'L']) {
 const off = (a, b) => V().subVectors(J[b], J[a]), O = { s0: off('Pelvis', 'Spine'), s1: off('Spine', 'Spine1'), s2: off('Spine1', 'Spine2'), nk: off('Spine2', 'Neck'), hd: off('Neck', 'Head') };
 
 export function makePose() {
-  const o = { P: V(), qp: Q(), qc: Q(), q1: Q(), q2: Q(), qh: Q(), qn: Q(), rk: V(), rn: V(), rq: Q(), haR: V(), hub: V(), tip: V(), throat: V(), head: V(), chest: V(), elR: V(), elL: V(), nR: V(), nL: V(), p: {}, d: {}, ftL: {}, ftR: {}, err: { arm: 0, leg: 0, flex: 0, dev: 0, tw: 0 }, beta: .5, h: { a: V(), t: V(), p: V() } };
+  const o = { P: V(), qp: Q(), qc: Q(), q1: Q(), q2: Q(), qh: Q(), qn: Q(), rk: V(), rn: V(), rq: Q(), haR: V(), hub: V(), tip: V(), throat: V(), head: V(), chest: V(), elR: V(), elL: V(), nR: V(), nL: V(), p: {}, d: {}, ftL: {}, ftR: {}, err: { arm: 0, leg: 0, flex: 0, dev: 0, tw: 0, grip: 0 }, h: { a: V(), t: V(), p: V() } };
   for (const b of ['Pelvis', 'Spine', 'Spine1', 'Spine2', 'Neck', 'Head', ...['L', 'R'].flatMap(s => ['Clavicle', 'UpperArm', 'Forearm', 'Hand', 'Thigh', 'Calf', 'Foot', 'Toe0'].map(x => s + '_' + x))]) { o.p[b] = V(); o.d[b] = Q(); }
   return o;
 }
 
-// 給定握點、球拍方向與手的滾轉角 rho，算出手掌座標、手腕，並評估手腕角度是否合理
-const BMIN = 6 * D, BMAX = 44 * D, m1 = V(), f1 = V(), pn = V(), tmp = V();
-function hand(o, S, G, rho, pl) {
-  const { rk, rn, h } = o; let W = o.p.R_Hand, E = o.elR; const x = tmp.crossVectors(rn, rk); // 掌面法線 = 拍面法線繞拍桿轉 rho
-  h.p.copy(rn).multiplyScalar(Math.cos(rho)).addScaledVector(x, Math.sin(rho)).normalize(); m1.crossVectors(h.p, rk).normalize();
-  let be = o.beta; W.copy(G); let e = 0;
-  f1.subVectors(G, S).normalize();
-  for (let i = 0; i < 4; i++) {
-    // 拍柄在手掌裡的斜角：讓前臂和手掌盡量成一直線
-    const fr = f1.dot(rk), fm = f1.dot(m1); be = Math.max(BMIN, Math.min(BMAX, Math.atan2(fr, fm) - 6 * D)); if (fm < 0 && fr <= 0) be = BMIN;
-    h.t.copy(rk).multiplyScalar(Math.cos(be)).addScaledVector(m1, -Math.sin(be)); h.a.copy(rk).multiplyScalar(Math.sin(be)).addScaledVector(m1, Math.cos(be));
-    t3.copy(G).addScaledVector(h.a, -B.ga).addScaledVector(h.p, -B.gp); e = ik(S, t3, B.ua, B.fa, pl, E, W, o.nR); f1.subVectors(W, E).normalize();
-  }
-  o.beta = be; const er = o.err; er.arm = e;
-  er.flex = Math.atan2(f1.dot(h.p), f1.dot(h.a)) / D; er.dev = Math.atan2(f1.dot(h.t), f1.dot(h.a)) / D;
-  pn.copy(o.nR).addScaledVector(f1, -o.nR.dot(f1)).normalize(); t3.copy(h.p).addScaledVector(f1, -h.p.dot(f1)).normalize(); er.tw = Math.atan2(t1.crossVectors(pn, t3).dot(f1), pn.dot(t3)) / D;
-  return er;
+// 右手臂正向運動學：手腕位置 → 手肘 → 前臂旋轉 → 手腕 → 握拍 → 球拍。c 是一列通道值
+const f1 = V(), pn = V(), tmp = V(), cl = (x, a, b) => x < a ? a : x > b ? b : x;
+export function armFK(o, S, c) {
+  const h = o.h, W = o.p.R_Hand, E = o.elR, L = Math.hypot(c[7], c[8], c[9]) || 1, k = (L - .85 * B.ga) / L;
+  t3.set(S.x + c[7] * k, S.y + c[8] * k, S.z + c[9] * k); f1.set(c[7], c[8], c[9]).multiplyScalar(1 / L); pn.set(c[10], c[11], c[12]).applyAxisAngle(f1, c[36]);
+  const er = o.err; er.arm = ik(S, t3, B.ua, B.fa, pn, E, W, o.nR);
+  const f = f1.subVectors(W, E).normalize(), tw = cl(c[13], -1.6, 1.6), e = cl(c[14], -.96, 1.12), d = cl(c[15], -.36, .6), g = c[16];
+  pn.copy(o.nR).addScaledVector(f, -o.nR.dot(f)).normalize(); tmp.crossVectors(f, pn);
+  const p0 = h.p.copy(pn).multiplyScalar(Math.cos(tw)).addScaledVector(tmp, Math.sin(tw)), th = tmp.crossVectors(f, p0); // 前臂旋轉後的掌心方向、拇指側方向
+  h.a.copy(f).multiplyScalar(Math.cos(e)).addScaledVector(p0, -Math.sin(e)); p0.multiplyScalar(Math.cos(e)).addScaledVector(f, Math.sin(e)); // 伸屈
+  h.t.copy(th).multiplyScalar(Math.cos(d)).addScaledVector(h.a, Math.sin(d)); h.a.multiplyScalar(Math.cos(d)).addScaledVector(th, -Math.sin(d)); // 尺橈偏
+  o.rk.copy(h.t).multiplyScalar(Math.cos(B.be)).addScaledVector(h.a, Math.sin(B.be)); tmp.crossVectors(o.rk, h.p); o.rn.copy(h.p).multiplyScalar(Math.cos(g)).addScaledVector(tmp, Math.sin(g));
+  o.haR.copy(W).addScaledVector(h.a, B.ga).addScaledVector(h.p, B.gp); o.rq.setFromRotationMatrix(mt.makeBasis(tmp.crossVectors(o.rk, o.rn), o.rk, o.rn));
+  o.hub.copy(o.haR).addScaledVector(o.rk, B.grip); er.tw = tw / D; er.flex = e / D; er.dev = d / D; er.grip = g / D;
+  return o;
 }
-const over = (x, a, b) => x < a ? a - x : x > b ? x - b : 0;
-const strain = e => (e.flex / 60) ** 2 * .5 + ((e.dev + 5) / 40) ** 2 * .4 + (e.tw / 90) ** 2 * .35 + (over(e.flex, -62, 62) / 9) ** 2 + (over(e.dev, -34, 24) / 9) ** 2 + (over(e.tw, -88, 88) / 9) ** 2 + (e.arm / .02) ** 2;
 
 export function evaluate(tr, time, o, lookAt, hold) {
   const c = sample(tr, tr.warp ? tr.warp(time) : time); o.P.set(c[0], c[1], c[2]);
@@ -143,26 +145,24 @@ export function evaluate(tr, time, o, lookAt, hold) {
     p[s + '_Clavicle'].copy(b.clavO).applyQuaternion(o.qc).add(p.Spine2); return p[s + '_UpperArm'].copy(b.clav).applyQuaternion(q).add(p[s + '_Clavicle']); };
   const SR = clav('R', c[7], c[8], c[9]), SL = clav('L', c[17], c[18], c[19]);
 
-  // 右手：握點 → 球拍 → 手腕 → 手肘
-  o.haR.set(c[7], c[8], c[9]).add(SR); o.rq.set(c[13], c[14], c[15], c[16]).normalize(); o.rk.set(0, 1, 0).applyQuaternion(o.rq); o.rn.set(0, 0, 1).applyQuaternion(o.rq);
-  const pr = o.pr ||= V(); pr.set(c[10], c[11], c[12]); let rho = 0; if (tr.rho) { const f = Math.max(0, Math.min(tr.rho.length - 1.001, (time - tr.rho0) * 60)), i = Math.floor(f); rho = tr.rho[i] + (tr.rho[i + 1] - tr.rho[i]) * (f - i); }
-  o.S = SR; hand(o, SR, o.haR, rho, pr);
-  t1.set(0, 0, 0).copy(p.R_Hand).addScaledVector(o.h.a, B.ga).addScaledVector(o.h.p, B.gp); o.haR.copy(t1); // 手搆不到時，球拍跟著手走
-  o.hub.copy(o.haR).addScaledVector(o.rk, B.grip); o.tip.copy(o.haR).addScaledVector(o.rk, B.grip + .145); o.throat.copy(o.haR).addScaledVector(o.rk, B.grip - .13);
+  // 右手
+  const pr = o.pr ||= V(); o.S = SR; armFK(o, SR, c);
+  o.tip.copy(o.haR).addScaledVector(o.rk, B.grip + .145); o.throat.copy(o.haR).addScaledVector(o.rk, B.grip - .13);
   arm(o, 'R', SR, o.elR, o.nR, o.h, o.err.tw);
 
   // 左手
-  const pl = o.pl ||= V(); pl.set(c[20], c[21], c[22]); const tg = o.tg ||= V(); tg.set(c[17], c[18], c[19]).add(SL); let hw = hold ? hold.w(time) : 0;
+  const pl = o.pl ||= V(); pl.set(c[20], c[21], c[22]); const tg = o.tg ||= V(); tg.set(c[17], c[18], c[19]).add(SL); let hw = hold ? hold.w(time) : 0; const lw = o.lw = Math.max(0, Math.min(1, c[40])); if (lw > 0) tg.lerp(t3.set(c[37], c[38], c[39]), lw); // lw：左手撐地
   const hl = o.hl ||= { a: V(), t: V(), p: V() }; ik(SL, tg, B.ua, B.fa, pl, o.elL, p.L_Hand, o.nL);
   if (hw > 0) for (let i = 0; i < 3; i++) { f1.subVectors(p.L_Hand, o.elL).normalize(); t3.copy(hold.p).addScaledVector(f1, -.135).lerp(tg, 1 - hw); ik(SL, t3, B.ua, B.fa, pl, o.elL, p.L_Hand, o.nL); }
-  f1.subVectors(p.L_Hand, o.elL).normalize(); hl.a.copy(f1); hl.p.copy(o.nL).multiplyScalar(-1).addScaledVector(f1, o.nL.dot(f1)).normalize(); hl.p.applyAxisAngle(f1, -35 * D); hl.t.crossVectors(hl.p, hl.a);
+  f1.subVectors(p.L_Hand, o.elL).normalize(); hl.a.copy(f1); hl.p.copy(o.nL).multiplyScalar(-1).addScaledVector(f1, o.nL.dot(f1)).normalize(); hl.p.applyAxisAngle(f1, -35 * D);
+  if (lw > 0) { t3.set(0, 0, -1).applyQuaternion(o.qc); t3.y = 0; hl.a.lerp(t3.normalize(), lw).normalize(); hl.p.lerp(t3.set(0, -1, 0), lw); hl.p.addScaledVector(hl.a, -hl.p.dot(hl.a)).normalize(); } hl.t.crossVectors(hl.p, hl.a);
   arm(o, 'L', SL, o.elL, o.nL, hl, null);
 
   // 腿
   let e2 = 0;
   for (const s of ['L', 'R']) {
     const b = BIND[s], ft = s === 'L' ? o.ftL : o.ftR, hi = p[s + '_Thigh'].copy(b.hip).applyQuaternion(o.qp).add(o.P), kn = p[s + '_Calf'], an = p[s + '_Foot'], n = o['l' + s] ||= V(), yaw = (ft.yaw * .72 + c[3] * .28) * D;
-    pr.set(Math.sin(yaw), .15, -Math.cos(yaw)).addScaledVector(t3.set(s === 'R' ? 1 : -1, 0, 0).applyQuaternion(o.qp), .1); tg.copy(an); e2 = Math.max(e2, ik(hi, tg, B.th, B.sh, pr, kn, an, n, 4, 140));
+    pr.set(Math.sin(yaw), .15, -Math.cos(yaw)).addScaledVector(t3.set(s === 'R' ? 1 : -1, 0, 0).applyQuaternion(o.qp), .1); if (c[34] > 25) pr.lerp(t3.set(s === 'R' ? .12 : -.12, 0, -1).applyQuaternion(o.qp), Math.min(1, (c[34] - 25) / 35)); /* 趴低時膝蓋朝骨盆前方彎 */ tg.copy(an); e2 = Math.max(e2, ik(hi, tg, B.th, B.sh, pr, kn, an, n, 4, 140));
     frame(t3.subVectors(kn, hi), n, d[s + '_Thigh']).multiply(b.qT); frame(t3.subVectors(an, kn), n, d[s + '_Calf']).multiply(b.qC);
     const y = ft.yaw * D - b.yaw, q = d[s + '_Foot']; q.setFromAxisAngle(Y, -ft.yaw * D).multiply(qa.setFromAxisAngle(X, -ft.pitch)).multiply(qb.setFromAxisAngle(Y, b.yaw));
     p[s + '_Toe0'].subVectors(J[s + '_Toe0'], J[s + '_Foot']).applyQuaternion(q).add(an); d[s + '_Toe0'].setFromAxisAngle(Y, -y); if (ft.pitch < 0 || ft.lift > .05) d[s + '_Toe0'].slerp(q, ft.pitch < 0 ? 1 : .75);
@@ -183,18 +183,3 @@ function arm(o, s, S, E, n, h, tw) {
   d[s + '_Hand'].setFromRotationMatrix(mt.makeBasis(h.t, h.a, t1.crossVectors(h.t, h.a))).multiply(b.qH);
 }
 
-// 找出整段動作中，手怎麼握最順（手腕、前臂都在可動範圍內，而且不會突然換握）
-export function solveGrip(tr, o, t0, t1) {
-  const N = 48, n = Math.ceil((t1 - t0) * 60) + 2, cost = [], back = []; tr.rho = null; tr.rho0 = t0;
-  for (let i = 0; i < n; i++) {
-    const t = t0 + i / 60; evaluate(tr, t, o); const S = o.p.R_UpperArm.clone(), c = sample(tr, tr.warp ? tr.warp(t) : t), G = V(c[7], c[8], c[9]).add(S), pl = V(c[10], c[11], c[12]), wr = .25 + 1.6 * Math.exp(-((t / .22) ** 2)), row = [];
-    for (let j = 0; j < N; j++) { const r = (j / N - .5) * 2 * Math.PI; o.beta = .5; row.push(strain(hand(o, S, G, r, pl)) + wr * (1 - Math.cos(r)) * 1.1); }
-    if (!i) { cost.push(row); back.push(row.map(() => 0)); continue; }
-    const prev = cost[i - 1], cr = [], bk = [];
-    for (let j = 0; j < N; j++) { let best = 1e9, bi = 0; for (let k = -5; k <= 5; k++) { const q = j + k; if (q < 0 || q >= N) continue; const v = prev[q] + k * k * .09; if (v < best) { best = v; bi = q; } } cr.push(best + row[j]); bk.push(bi); }
-    cost.push(cr); back.push(bk);
-  }
-  let j = cost[n - 1].indexOf(Math.min(...cost[n - 1])); const path = new Array(n); for (let i = n - 1; i >= 0; i--) { path[i] = (j / N - .5) * 2 * Math.PI; j = back[i][j]; }
-  let a = path; for (let k = 0; k < 4; k++) a = a.map((v, i) => (a[Math.max(0, i - 1)] + 2 * v + a[Math.min(n - 1, i + 1)]) / 4);
-  return tr.rho = a;
-}

@@ -126,7 +126,7 @@ export class Stage {
 
   // 載入一招：動作、來回球路、拍桿彎曲與羽球姿態都在這裡算好
   load(id) {
-    const m = MOVES[id], F = FLIGHTS[id]; this.id = id; this.m = m; this.F = F;
+    const m = MOVES[id], F = FLIGHTS[id]; this.id = id; this.m = m; this.F = F; this.fig.setGrip(m.bh ? 'bh' : 'fh');
     const tr = this.tr = build(m, F), o = this.tmp, H = m.out ? F.c : null; evaluate(tr, 0, o);
     const c = this.contact = H ? V(...H) : o.hub.clone(), h = [c.x, c.y, c.z];
     this.in = m.in ? { path: trim(fly(m.in.from, F.vi, 5), m.in.from, h).path } : null; this.out = m.out ? { path: fly(h, F.vo), speed: F.kmh / 3.6 } : null;
@@ -181,6 +181,7 @@ export class Stage {
 
   #camera(dt, b) {
     const o = this.pose, m = this.m, P = o.P, [az0, el0, d0] = m.cam; let az = az0, el = el0, d = d0, tx = m.still ? m.at[0] : P.x, ty = 1.12, tz = P.z, k = 5;
+    if (this.eye) { const [p, q, f] = this.eye(o); return this.#place(V(...p), V(...q), Infinity, 9, f); } // 檢查用的自訂鏡頭
     const wide = this.cam.aspect > 1;
     const v = this.view, sgn = az0 < 0 ? -1 : 1;
     if (v === 'side') { ty = Math.max(.98, P.y + .26); if (this.contact.y > 2.3 && !m.foot) ty += .14;

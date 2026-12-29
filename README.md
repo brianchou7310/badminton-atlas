@@ -23,12 +23,13 @@ npx serve .
 | `js/impact.js`、`js/shuttle.js` | 擊球物理、拍桿彎曲、羽球翻正與飛行 |
 | `js/stage.js`、`js/figure.js` | three.js 場景、球員與球拍 |
 | `js/flights.js` | 由 `tools/solve.mjs` 產生，不要手動改 |
+| `tools/armsolve.mjs` | 依人體活動範圍求解手肘、前臂與手腕角度 |
 | `model/` | 球員模型與貼圖 |
 | `media/` | 技巧卡片用的影片、封面與分解圖 |
 
 ## 修改招式
 
-改過 `moves.js`、`anims.js`、`rig.js`、`swing.js` 或 `impact.js` 之後，要重算球路：
+改過 `moves.js`、`anims.js`、`rig.js`、`swing.js` 或 `impact.js` 之後，要重算球路和手臂角度：
 
 ```bash
 npm run solve
@@ -39,5 +40,6 @@ npm run solve
 ## 說明
 
 - 動作依教學資料設計，不是真人動作捕捉，也沒有教練審過。
+- 手腕與前臂的角度限制在人體活動範圍內，指節會貼合拍柄；正手、反手各有一種握法。
 - 球速、拍速等數字是物理模型的估算，用文獻中的跳殺實測數據校準。
 - 第三方授權列在 `vendor/LICENSES.txt`，包含 three.js、Libraries.dev 元件與 Microsoft Rocketbox 球員模型。
