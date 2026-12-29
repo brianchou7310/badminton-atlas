@@ -38,7 +38,7 @@ function select(id, from, scroll) {
   info(t); film(t); mini.set(id);
   const F = FLIGHTS[id]; $('ringBox').classList.toggle('off', !F.kmh);
   $$('.card').forEach(c => c.classList.toggle('now', c.dataset.id === id)); if (cards) rest();
-  if (stage) { if (!first && !calm) fx.wave?.(from); stage.load(id); S.ph = t.ph.map(p => stage.phase(p[0])); S.t = stage.t0; S.hold = 0; if (calm || !S.playing) S.t = 0; ticks(t); mega(); }
+  if (stage) { if (!first && !calm) fx.wave?.(from); stage.load(id); S.ph = t.ph.map(p => stage.phase(p[0])); S.t = stage.t0; S.hold = 0; if (calm || !S.playing) S.t = 0; ticks(t); fx.fit ? fx.fit() : mega(); }
   S.dirty = true;
   if (!first || scroll) { try { history.replaceState(null, '', '#' + id); } catch { /* 內嵌預覽可能不允許 */ } }
   if (scroll) $('top').scrollIntoView({ behavior: calm ? 'auto' : 'smooth', block: 'start' });
@@ -136,7 +136,7 @@ addEventListener('hashchange', () => { const h = location.hash.slice(1); if (byI
     stage.pip = { x: 0, y: 0, w: 0, k: 0 };
     stage.zoom = 1.1; stage.shift = .06; // 讓出下方字幕的位置
     window.__stage = stage; window.__S = S;
-    const fit = () => { const r = $('viewport').getBoundingClientRect(); if (!r.width) return; { const w = Math.round(Math.min(r.width * .36, r.height * .34, 220)), x = Math.round(Math.max(16, r.width * .024)), y = Math.round(r.height * .5 - w * .42), e = $('pip'); stage.pip.w = w; stage.pip.y = y; stage.pip.x = S.flip ? Math.round(r.width) - x - w : x; Object.assign(e.style, { left: x + 'px', top: y + 'px', width: w + 'px', height: w + 'px' }); } stage.resize(Math.round(r.width), Math.round(r.height), Math.min(devicePixelRatio || 1, phone ? 2 : 1.75)); S.dirty = true; mega(); };
+    const fit = () => { const r = $('viewport').getBoundingClientRect(); if (!r.width) return; { const w = Math.round(Math.min(r.width * .36, r.height * .34, 220)), pad = Math.round(Math.max(16, r.width * .024)), y = Math.round(r.height * .5 - w * .42), e = $('pip'), W = Math.round(r.width), right = stage.F && stage.F.kmh && stage.aside < 0 !== S.flip, v = $('views').getBoundingClientRect(), clash = right && v.width && y + w > v.bottom - r.top - 58, x = right ? W - w - (clash ? Math.round(r.right - v.right) + 64 : pad) : pad; stage.pip.w = w; stage.pip.y = y; stage.pip.x = S.flip ? W - x - w : x; Object.assign(e.style, { left: x + 'px', top: y + 'px', width: w + 'px', height: w + 'px' }); } stage.resize(Math.round(r.width), Math.round(r.height), Math.min(devicePixelRatio || 1, phone ? 2 : 1.75)); S.dirty = true; mega(); };
     fx.fit = fit;
     if (F) {
       fx.play = F.playButton($('playBox'), toggle); F.orb($('diceOrb'), 20, 'solving');

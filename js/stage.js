@@ -133,8 +133,10 @@ export class Stage {
     this.inT = this.in ? duration(this.in.path) : 0; this.outT = this.out ? duration(this.out.path) : 0;
     this.t0 = tr.t0; this.t1 = Math.max(tr.t1, this.out ? Math.min(this.outT + .45, 2.6) : 0);
     this.hold = null;
-    if (m.serve === 'hold') { const n = V(...F.n), p = c.clone().addScaledVector(n, .07).add(V(0, .03, 0)); this.hold = { p, w: t => t <= -.02 ? 1 : 1 - smooth(t, -.02, .14) }; }
-    if (m.serve === 'drop') { this.dropT = Math.sqrt(2 * m.drop / 9.81); const p = c.clone().add(V(-.02, m.drop + .05, 0)); this.hold = { p, w: t => 1 - smooth(t, -this.dropT, -this.dropT + .25) }; }
+    // 左手捏住羽毛邊緣：u 球頭→羽毛、r 往外的方向、a 手指方向，掌心朝球
+    const grab = (u, r, a, w) => { r.addScaledVector(u, -r.dot(u)).normalize(); const at = (m.serve === 'drop' ? c.clone().add(V(0, m.drop, 0)) : c.clone()).addScaledVector(u, .101).addScaledVector(r, .0405), k = this.fig.pinch, palm = r.clone().negate(); a.normalize(); palm.addScaledVector(a, -palm.dot(a)).normalize(); const t = V().crossVectors(palm, a); this.hold = { a, palm, w, wrist: at.addScaledVector(a, -k.a).addScaledVector(t, -k.t).addScaledVector(palm, -k.p) }; };
+    if (m.serve === 'hold') grab(V(...F.n), V(-.45, 1, 0), V(.42, -.42, -.8), t => 1 - smooth(t, -.012, .07));
+    if (m.serve === 'drop') { this.dropT = Math.sqrt(2 * m.drop / 9.81); grab(V(0, 1, .05), V(-1, 0, .1), V(.05, -.5, -.86), t => 1 - smooth(t, -this.dropT - .02, -this.dropT + .2)); }
     // 拍頭軌跡（殘影、力量環用）
     const S = this.sweep = [], dt = 1 / 240; for (let t = this.t0; t <= Math.min(this.t1, tr.t1) + .001; t += dt) { evaluate(tr, t, o, null, this.hold); S.push({ t, a: o.throat.clone(), b: o.tip.clone(), h: o.hub.clone() }); }
     let pk = 0; S.forEach((q, i) => { q.v = i ? q.h.distanceTo(S[i - 1].h) / dt : 0; if (Math.abs(q.t) < .2) pk = Math.max(pk, q.v); }); this.peak = pk || 1;
@@ -160,6 +162,9 @@ export class Stage {
 
   // 分解動作的時間（以關鍵影格計）換成實際播放時間
   phase(u) { return this.tr.warp ? this.tr.warp.back(u) : u; }
+
+  // 擊球點在主鏡頭的左邊（負）還是右邊（正），特寫小窗要放另一側
+  get aside() { const a = this.m.cam[0] * Math.PI / 180, c = this.contact, o = this.tmp; evaluate(this.tr, 0, o); return (c.x - o.P.x) * Math.cos(a) - (c.z - o.P.z) * Math.sin(a); }
 
   // 拍頭速度 0–1，給力量環用
   power(t = this.t) { const S = this.sweep, i = clamp(Math.round((t - this.t0) * 240), 0, S.length - 1); return clamp((S[i].v || 0) / Math.max(this.peak, 9)); }
@@ -284,7 +289,7 @@ export class Stage {
   // 擊球瞬間的特寫：同一個畫布的角落，用第二台攝影機再畫一次
   #closeup(b) {
     const { x, y, w, k } = this.pip, r = this.r, n = this.F.n, C0 = this.pcam ||= new THREE.PerspectiveCamera(30, 1, .02, 30), s = w * k, c = this.contact, f = V(...this.F.rk), side = V().crossVectors(V(...n), f).normalize(), cz = this.cam.position.x - c.x;
-    if (side.x * cz < 0) side.negate(); // 從主鏡頭同一側看
+    if (this.m.serve === 'hold' ? side.y > 0 : side.x * cz < 0) side.negate(); // 從主鏡頭同一側看；左手持球時改從下方看，才不會被手擋住
     // 先框住拍面與球，球拉開距離後改成跟著球，看它翻正
     const o = this.pose, e = this.bendAt(this.t) || [0, 0, 0], hb = V(o.hub.x + e[0], o.hub.y + e[1], o.hub.z + e[2]), bp = this.shuttle.position, gap = this.t > 0 ? hb.distanceTo(bp) : 0, look = hb.clone().lerp(bp, this.t > 0 ? .5 + .5 * smooth(gap, .12, .5) : .35), d = .5 + Math.min(gap, .3) * 1.1;
     C0.up.copy(Math.abs(f.y) > .5 ? f.clone().multiplyScalar(Math.sign(f.y)) : V(0, 1, 0)); C0.position.copy(look).addScaledVector(side, d).addScaledVector(V(...n), -.12 * d); C0.lookAt(look); C0.updateProjectionMatrix();

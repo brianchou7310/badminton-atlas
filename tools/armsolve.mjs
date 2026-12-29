@@ -13,7 +13,7 @@ export function solver(tr, m, o, id) {
     out[c++] = kk * (o.rk.x - G.rk[0]); out[c++] = kk * (o.rk.y - G.rk[1]); out[c++] = kk * (o.rk.z - G.rk[2]);
     out[c++] = kn * (o.rn.x - G.rn[0]); out[c++] = kn * (o.rn.y - G.rn[1]); out[c++] = kn * (o.rn.z - G.rn[2]);
     const [tw, e, d, g, dl] = x, e0 = h ? (prefer.e ?? 8) : 16, d0 = h ? (prefer.d ?? 12) : 5;
-    out[c++] = .22 * tw / 70; out[c++] = (h ? .7 : .35) * (e - e0) / 35; out[c++] = (h ? .7 : .35) * (d - d0) / 16; out[c++] = .6 * (g - g0) / 12; out[c++] = .4 * dl / 35;
+    out[c++] = .22 * tw / 70; out[c++] = (h ? .7 : .35) * (e - e0) / 35; out[c++] = (h ? .7 : .35) * (d - d0) / 16; out[c++] = .6 * (g - g0) / 12; out[c++] = (prefer.elbow ?? .4) * dl / 35;
     out[c++] = over(tw, ...LIM.tw) / 4; out[c++] = over(e, ...LIM.e) / 3; out[c++] = over(d, ...LIM.d) / 3; out[c++] = over(g, g0 - gr, g0 + gr) / 3; out[c++] = over(dl, -70, 70) / 5;
     for (const k of [i - 1, i + 1]) { const q = Q[k]; if (!q || k < 0) { for (let j = 0; j < 5; j++) out[c++] = 0; continue; } const dt = Math.max(.05, Math.abs(T[k] - T[i])); for (let j = 0; j < 5; j++) out[c++] = .5 * (x[j] - q[j]) / ([1500, 1300, 900, 240, 700][j] * dt); }
     return c;

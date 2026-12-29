@@ -6,13 +6,13 @@ const rear = [-.9, 2.3, -5.4], rearR = [1.4, 2.3, -5.4];
 
 export const MOVES = {
   // 發球
-  'low-serve': { wrist: { k: 1.6 }, bh: true, at: [.45, 2.35], serve: 'hold', out: { to: [-.35, 2.3], over: 1.56 }, cam: [62, 8, 4.6],
-    keys: () => A.serveBH({ hit: {}, after: { ra: [-.02, -.12, .98, .8], rk: C(-.4, -.32, .86), rn: C(.02, .45, .9), b: { ra: [.02, 0, .98, .8], rk: C(-.35, -.1, .92) } } }) },
-  'flick-serve': { wrist: { k: 1.6 }, bh: true, at: [.45, 2.35], serve: 'hold', out: { to: [-.6, 5.7], a: 44 }, cam: [62, 8, 4.8],
-    keys: () => A.serveBH({ hit: { rn: C(.05, .75, .7) }, after: { ra: [.05, .12, .98, .86], rk: C(-.2, .5, .85), rn: C(.05, .85, -.4), b: { ra: [.15, .42, .9, .86], rk: C(.05, .95, .3), rn: C(.1, .3, -.95) } } }) },
-  'drive-serve': { wrist: { k: 1.6 }, bh: true, at: [.6, 2.5], serve: 'hold', out: { to: [-.2, 5.4], over: 1.62 }, cam: [62, 8, 4.8],
-    keys: () => A.serveBH({ hit: { rn: C(.05, .32, .95) }, after: { ra: [.02, -.02, .99, .92], rk: C(-.2, .05, .98), rn: C(.05, 1, -.02), b: { ra: [.05, .1, .98, .9], rk: C(-.05, .3, .95) } } }) },
-  'high-serve': { at: [.5, 3.3], serve: 'drop', drop: .62, out: { to: [-.6, 6.3], a: 52 }, cam: [68, 7, 5.2], keys: A.serveFH },
+  'low-serve': { wrist: { k: 1.6, elbow: .9 }, bh: true, at: [.45, 2.35], serve: 'hold', out: { to: [-.35, 2.3], over: 1.56 }, cam: [-56, 7, 4.5],
+    keys: () => A.serveBH({ hit: {}, after: { ra: C(.08, -.14, .98, .82), rk: C(-.7, -.42, .55), rn: C(-.05, .5, .86), b: { ra: C(.08, -.1, .99, .82), rk: C(-.64, -.25, .7) } } }) },
+  'flick-serve': { wrist: { k: 1.6, elbow: .9 }, bh: true, at: [.45, 2.35], serve: 'hold', out: { to: [-.6, 5.7], a: 44 }, cam: [-56, 7, 4.5],
+    keys: () => A.serveBH({ hit: { ra: C(.09, -.4, .91, .68), rn: C(.05, .75, .7) }, after: { ra: C(.24, .1, .96, .88), rk: C(-.35, .45, .82), rn: C(.05, .85, -.4), b: { ra: C(.28, .4, .87, .86), rk: C(.02, .95, .3), rn: C(.1, .3, -.95) } } }) },
+  'drive-serve': { wrist: { k: 1.6, elbow: .9 }, bh: true, at: [.6, 2.5], serve: 'hold', out: { to: [-.2, 5.4], over: 1.62 }, cam: [-56, 7, 4.5],
+    keys: () => A.serveBH({ hit: { rn: C(.05, .32, .95) }, after: { ra: C(.22, -.04, .97, .92), rk: C(-.5, 0, .87), rn: C(.05, 1, -.02), b: { ra: C(.24, .08, .97, .9), rk: C(-.2, .3, .93) } } }) },
+  'high-serve': { wrist: { k: 1.6 }, at: [.5, 3.3], serve: 'drop', drop: .75, out: { to: [-.6, 6.3], a: 52 }, cam: [68, 7, 5.2], keys: A.serveFH },
 
   // 後場
   'clear': { at: [.9, 5.45], in: { from: rear, a: 43 }, out: { to: [1.6, 6.35], a: 34 }, cam: [72, 7, 5.2], keys: () => A.overhead({ jump: .06, fwd: .12, tilt: -.3, ext: .9, bend: 1.1, rn: [.05, .55, .85] }) },

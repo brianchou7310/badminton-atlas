@@ -41,7 +41,7 @@ export class Figure {
       const mesh = new THREE.SkinnedMesh(g, m); mesh.frustumCulled = false; mesh.castShadow = mesh.receiveShadow = true; mesh.bind(this.skel, new THREE.Matrix4()); this.group.add(mesh);
     }
     // 手指。左手自然放鬆；右手依正手、反手兩種握法，從指根開始一節一節彎到碰到拍柄為止
-    this.fing = { L: this.#hand('L', null), fh: this.#hand('R', 'fh'), bh: this.#hand('R', 'bh') }; this.setGrip('fh'); this.fq = new THREE.Quaternion(); this.f0 = new THREE.Quaternion();
+    this.fing = { L: this.#hand('L', null), pinch: this.#hand('L', 'pinch'), fh: this.#hand('R', 'fh'), bh: this.#hand('R', 'bh') }; this.setGrip('fh'); this.fq = new THREE.Quaternion(); this.f0 = new THREE.Quaternion();
     this.main = Object.keys(this.idx).filter(b => !/Finger/.test(b)); this.m = new THREE.Matrix4(); this.t = V(); this.B = PLAYER.bones.map(b => J[b]);
   }
 
@@ -59,6 +59,7 @@ export class Figure {
     const segD = (A, C) => { let m = 9; for (let i = 0; i <= 6; i++) { const q = A.clone().lerp(C, i / 6).sub(G); q.addScaledVector(ax, -q.dot(ax)); m = Math.min(m, q.length()); } return m; };
     for (let f = 1; f <= 4; f++) {
       const P = pts(f), dir = V().subVectors(P[1], P[0]).normalize(), fx = V().crossVectors(dir, p).normalize();
+      if (grip === 'pinch') { [[], [44, 46, 24], [38, 40, 22], [34, 38, 22], [32, 38, 22]][f].forEach((d, i) => push(f, i, Qt(fx, d))); continue; }
       if (!grip) { loose[f].forEach((d, i) => push(f, i, Qt(fx, d))); continue; }
       // 食指往前伸、和中指分開（扣扳機的樣子）；其餘三指靠攏
       const spread = { fh: [0, 13, 1, -4, -8], bh: [0, 5, 0, -4, -8] }[grip][f], fat = [0, .0088, .0092, .0088, .0078][f], q0 = Qt(p, s === 'R' ? spread : -spread), acc = q0.clone(), cur = [P[0].clone()], qs = [];
@@ -74,12 +75,19 @@ export class Figure {
     const P = pts(0), d0 = V().subVectors(P[1], P[0]).normalize(), tb = V().crossVectors(d0, V().copy(t).multiplyScalar(-1).addScaledVector(p, .6)).normalize();
     if (!grip) { push(0, 0, Qt(a, s === 'R' ? 6 : -6).multiply(Qt(V().crossVectors(d0, p).normalize(), 4))); push(0, 1, Qt(tb, 12)); push(0, 2, Qt(tb, 14)); return out; }
     // 正手：拇指斜搭在拍柄側面，和食指成 V 字；反手：指腹平貼寬面、順著拍柄往前頂
-    const goal = { fh: { side: .82, up: .5, along: .030, dir: .62 }, bh: { side: 1, up: .12, along: .046, dir: .97 } }[grip];
+    let pin = null;
+    if (grip === 'pinch') { // 食指指腹的位置，拇指從另一側頂上來，中間夾著羽毛
+      const Q1 = pts(1), dir = V().subVectors(Q1[1], Q1[0]).normalize(), fx = V().crossVectors(dir, p).normalize(); let q = new THREE.Quaternion(), c = Q1[0].clone(), e = c, n = V();
+      [44, 46, 24].forEach((d, i) => { q = q.clone().multiply(Qt(fx, d)); c = e; e = c.clone().add(V().subVectors(Q1[i + 1], Q1[i]).applyQuaternion(q)); });
+      n.copy(p).applyQuaternion(q); const m = c.clone().lerp(e, .6).addScaledVector(n, .0085); pin = { at: m, n, dir: V().subVectors(e, c).normalize() };
+      const v = V().subVectors(m, W); this.pinch = { a: v.dot(a), t: v.dot(t), p: v.dot(p), n: [n.dot(a), n.dot(t), n.dot(p)] };
+    }
+    const goal = pin ? { side: 1, up: 0, along: 0, dir: .7 } : { fh: { side: .82, up: .5, along: .030, dir: .62 }, bh: { side: 1, up: .12, along: .046, dir: .97 } }[grip];
     const out1 = p.clone().addScaledVector(ax, -p.dot(ax)).normalize(), up = V().crossVectors(ax, out1).normalize(); if (up.dot(t) < 0) up.negate();
-    const rad = out1.clone().multiplyScalar(goal.side).addScaledVector(up, goal.up).normalize(), pad = G.clone().addScaledVector(ax, goal.along).addScaledVector(rad, R + .0095);
+    const rad = out1.clone().multiplyScalar(goal.side).addScaledVector(up, goal.up).normalize(), pad = pin ? pin.at.clone().addScaledVector(pin.n, .0095) : G.clone().addScaledVector(ax, goal.along).addScaledVector(rad, R + .0095);
     const e1 = d0, e2 = V().crossVectors(d0, p).normalize(), e3 = V().crossVectors(e1, e2);
     const fk = x => { const q = Qt(e1, x[0]).multiply(Qt(e2, x[1])).multiply(Qt(e3, x[2])), q1 = q.clone().multiply(Qt(tb, x[3])), q2 = q1.clone().multiply(Qt(tb, x[4])); const A = P[0].clone().add(V().subVectors(P[1], P[0]).applyQuaternion(q)), C = A.clone().add(V().subVectors(P[2], P[1]).applyQuaternion(q1)), E = C.clone().add(V().subVectors(P[3], P[2]).applyQuaternion(q2)); return { q, A, C, E }; };
-    const cost = x => { const k = fk(x), m = k.C.clone().lerp(k.E, .55), dr = V().subVectors(k.E, k.C).normalize(), lim = (v, a, b) => (v < a ? a - v : v > b ? v - b : 0) ** 2; return m.distanceToSquared(pad) * 1e6 + (goal.dir - dr.dot(ax)) ** 2 * 60 + Math.max(0, R + .009 - segD(k.A, k.C)) ** 2 * 2e6 + (x[0] ** 2 + x[1] ** 2 + x[2] ** 2) * .002 + lim(x[3], -8, 55) + lim(x[4], -12, 60); };
+    const cost = x => { const k = fk(x), m = k.C.clone().lerp(k.E, .55), dr = V().subVectors(k.E, k.C).normalize(), lim = (v, a, b) => (v < a ? a - v : v > b ? v - b : 0) ** 2; return m.distanceToSquared(pad) * 1e6 + (goal.dir - dr.dot(pin ? pin.dir : ax)) ** 2 * (pin ? 12 : 60) + (pin ? 0 : Math.max(0, R + .009 - segD(k.A, k.C)) ** 2 * 2e6) + (x[0] ** 2 + x[1] ** 2 + x[2] ** 2) * .002 + lim(x[3], -8, 55) + lim(x[4], -12, 60); };
     let x = [0, 0, 0, 15, 15], c = cost(x), st = 24; while (st > .2) { let ok = false; for (let i = 0; i < 5; i++) for (const g of [st, -st]) { const y = x.slice(); y[i] += g; const v = cost(y); if (v < c) { c = v; x = y; ok = true; } } if (!ok) st *= .6; }
     push(0, 0, fk(x).q); push(0, 1, Qt(tb, x[3])); push(0, 2, Qt(tb, x[4])); return out;
   }
@@ -87,7 +95,7 @@ export class Figure {
   update(o, bend, dent) {
     const { p, q, B } = this;
     for (const b of this.main) { const i = this.idx[b]; p[i].copy(o.p[b]); q[i].copy(o.d[b]); }
-    for (const h of [this.fing.L, this.fing[this.grip]]) for (const [i, par, r] of h) { q[i].copy(q[par]).multiply(h === this.fing.L && o.lw > 0 ? this.fq.copy(r).slerp(this.f0, o.lw * .9) : r); /* 撐地時左手攤平 */ p[i].copy(B[i]).sub(B[par]).applyQuaternion(q[par]).add(p[par]); }
+    for (const h of [this.fing.L, this.fing[this.grip]]) for (let k = 0; k < h.length; k++) { const [i, par, r] = h[k]; q[i].copy(q[par]).multiply(h !== this.fing.L ? r : o.lw > 0 ? this.fq.copy(r).slerp(this.f0, o.lw * .9) : o.hw > 0 ? this.fq.copy(r).slerp(this.fing.pinch[k][2], o.hw) : r); /* 左手：撐地攤平、持球時捏住羽毛 */ p[i].copy(B[i]).sub(B[par]).applyQuaternion(q[par]).add(p[par]); }
     for (let i = 0; i < B.length; i++) { const m = this.bones[i].matrixWorld.makeRotationFromQuaternion(q[i]); this.t.copy(B[i]).applyMatrix4(m); m.setPosition(p[i].x - this.t.x, p[i].y - this.t.y, p[i].z - this.t.z); }
     this.skel.update();
     this.racket.group.position.copy(o.haR); this.racket.group.quaternion.copy(o.rq); this.racket.set(bend, dent, o);

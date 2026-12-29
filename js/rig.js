@@ -153,8 +153,9 @@ export function evaluate(tr, time, o, lookAt, hold) {
   // 左手
   const pl = o.pl ||= V(); pl.set(c[20], c[21], c[22]); const tg = o.tg ||= V(); tg.set(c[17], c[18], c[19]).add(SL); let hw = hold ? hold.w(time) : 0; const lw = o.lw = Math.max(0, Math.min(1, c[40])); if (lw > 0) tg.lerp(t3.set(c[37], c[38], c[39]), lw); // lw：左手撐地
   const hl = o.hl ||= { a: V(), t: V(), p: V() }; ik(SL, tg, B.ua, B.fa, pl, o.elL, p.L_Hand, o.nL);
-  if (hw > 0) for (let i = 0; i < 3; i++) { f1.subVectors(p.L_Hand, o.elL).normalize(); t3.copy(hold.p).addScaledVector(f1, -.135).lerp(tg, 1 - hw); ik(SL, t3, B.ua, B.fa, pl, o.elL, p.L_Hand, o.nL); }
+  o.hw = hw; if (hw > 0) { t3.copy(hold.wrist).lerp(tg, 1 - hw); ik(SL, t3, B.ua, B.fa, pl, o.elL, p.L_Hand, o.nL); } // 持球：手腕位置由捏住羽毛的那一點反推
   f1.subVectors(p.L_Hand, o.elL).normalize(); hl.a.copy(f1); hl.p.copy(o.nL).multiplyScalar(-1).addScaledVector(f1, o.nL.dot(f1)).normalize(); hl.p.applyAxisAngle(f1, -35 * D);
+  if (hw > 0) { hl.a.lerp(hold.a, hw).normalize(); hl.p.lerp(hold.palm, hw); hl.p.addScaledVector(hl.a, -hl.p.dot(hl.a)).normalize(); }
   if (lw > 0) { t3.set(0, 0, -1).applyQuaternion(o.qc); t3.y = 0; hl.a.lerp(t3.normalize(), lw).normalize(); hl.p.lerp(t3.set(0, -1, 0), lw); hl.p.addScaledVector(hl.a, -hl.p.dot(hl.a)).normalize(); } hl.t.crossVectors(hl.p, hl.a);
   arm(o, 'L', SL, o.elL, o.nL, hl, null);
 
