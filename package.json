@@ -1,0 +1,9 @@
+{
+  "name": "badminton-atlas",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "start": "npx serve .",
+    "solve": "node tools/solve.mjs"
+  }
+}

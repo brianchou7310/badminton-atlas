@@ -1,0 +1,117 @@
+<!DOCTYPE html>
+<html lang="zh-Hant-TW">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>羽技圖鑑</title>
+<meta name="description" content="寫實 3D 球員示範 41 招羽球技巧：高遠球、殺球、跳殺、吊球、放網、發球、步法與特技，附擊球瞬間超慢動作。">
+<meta name="theme-color" content="#06281e">
+<meta property="og:type" content="website">
+<meta property="og:title" content="羽技圖鑑">
+<meta property="og:description" content="寫實 3D 球員示範 41 招羽球技巧：高遠球、殺球、跳殺、吊球、放網、發球、步法與特技，附擊球瞬間超慢動作。">
+<meta property="og:url" content="https://brianchou7310.github.io/badminton-atlas/">
+<meta property="og:image" content="https://brianchou7310.github.io/badminton-atlas/media/jump-smash.jpg">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Anybody:wdth,wght@75..150,500..900&family=Noto+Sans+TC:wght@400;500;700;900&display=swap">
+<link rel="stylesheet" href="css/site.css">
+<link rel="modulepreload" href="vendor/three.module.min.js">
+</head>
+<body>
+<header class="top">
+  <h1><a href="#top" id="brand"><svg viewBox="0 0 32 32" width="30" height="30" aria-hidden="true"><path d="M9 3 L23 3 L19.6 20 L12.4 20 Z" fill="#f4f7f0"/><path d="M12.6 3 14 20M16 3v17M19.4 3 18 20M10.4 9.5h11.2M11.4 14.5h9.2" stroke="#06281e" stroke-width="1.1" fill="none"/><path d="M12 20.5h8v2.2h-8z" fill="#ff5a24"/><path d="M12 23.4h8a4 4.6 0 0 1-8 0z" fill="#f4f7f0"/></svg>羽技圖鑑</a></h1>
+  <nav aria-label="網站導覽"><a href="#library">技巧</a><a href="#flight">球路</a><a href="#steps">步法</a><a href="#grips">握拍</a><a href="#doubles">雙打</a></nav>
+</header>
+
+<main id="top">
+<section class="theater" aria-label="技巧示範">
+  <div class="stage" id="stage">
+    <div class="view" id="viewport">
+      <svg class="sky" viewBox="0 0 800 800" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+        <defs><linearGradient id="bm" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#d9ffef" stop-opacity=".34"/><stop offset="1" stop-color="#d9ffef" stop-opacity="0"/></linearGradient></defs>
+        <g id="beams"><path d="M60 -20 L110 -20 L330 640 L-60 640Z" fill="url(#bm)"/><path d="M250 -20 L290 -20 L440 640 L150 640Z" fill="url(#bm)" opacity=".6"/><path d="M510 -20 L550 -20 L650 640 L360 640Z" fill="url(#bm)" opacity=".6"/><path d="M690 -20 L740 -20 L860 640 L470 640Z" fill="url(#bm)"/></g>
+        <g id="crowd"></g>
+      </svg>
+      <div class="mega" id="mega" aria-hidden="true"></div>
+      <canvas id="gl" aria-label="3D 動作示範，可左右拖曳轉動視角"></canvas>
+    </div>
+    <div class="load" id="load"><div id="orb"></div><p>球場準備中</p></div>
+    <div class="title"><p id="tCat"></p><h2 id="tName"></h2><p class="en" id="tEn"></p></div>
+    <div class="ring" id="ringBox"><div id="ring"></div><p><b id="kmh"></b><span>km/h</span></p></div>
+    <svg class="mini" id="mini" viewBox="-7 -8.4 14 8.8" aria-hidden="true"></svg>
+    <div class="pip" id="pip" aria-hidden="true"><span>擊球瞬間</span></div>
+    <div class="views" id="views"></div>
+    <div class="cap" id="cap"><strong id="capN"></strong><span id="capT"></span></div>
+  </div>
+
+  <div class="deck" id="deck">
+    <div class="film" id="film" role="group" aria-label="動作分解，點一下跳到該瞬間"></div>
+    <label class="scrub"><span class="sr">時間軸</span><input type="range" id="scrub" min="0" max="1000" value="0" step="1"><i id="ticks" aria-hidden="true"></i></label>
+    <div class="ctl">
+      <button class="ic" id="prev" aria-label="上一招"><svg viewBox="0 0 24 24"><path d="M15 5 8 12l7 7"/></svg></button>
+      <span id="playBox"></span>
+      <button class="ic" id="next" aria-label="下一招"><svg viewBox="0 0 24 24"><path d="m9 5 7 7-7 7"/></svg></button>
+      <div class="seg" id="speed" role="group" aria-label="播放速度"></div>
+      <button class="pill" id="hand" aria-pressed="false">右手</button>
+      <button class="pill" id="dice"><span id="diceOrb"></span>隨機一招</button>
+    </div>
+  </div>
+
+  <article class="info" id="info"></article>
+</section>
+
+<section class="library" id="library">
+  <div class="in">
+    <h2>全部技巧</h2>
+    <p class="lead" id="libLead"></p>
+    <div class="tools">
+      <div class="chips" id="cats" role="group" aria-label="依區域篩選"></div>
+      <div class="chips lv" id="lvs" role="group" aria-label="依程度篩選"></div>
+      <input type="search" id="q" placeholder="搜尋，例如：反手、smash" aria-label="搜尋技巧" autocomplete="off">
+    </div>
+    <div class="grid" id="grid"></div>
+    <p class="none" id="none" hidden>找不到符合的技巧，換個關鍵字試試。</p>
+  </div>
+</section>
+
+<section class="flight" id="flight">
+  <div class="in">
+    <h2>每種球的飛行路線</h2>
+    <p class="lead">從球場側面看，左邊是你，右邊是對手。點一種球，看它用真實時間飛一次。</p>
+    <div class="fl">
+      <div class="chart"><svg id="chart" viewBox="-7.1 -8.3 14.2 9.1" role="img" aria-label="各種球路的側視圖"></svg><p id="chartCap"></p></div>
+      <div class="bars" id="bars" role="group" aria-label="出手球速比較"></div>
+    </div>
+    <p class="note">這裡的數字都是物理模型的估算，不是實測。飛行用空氣阻力計算；球速由拍頭速度、拍面角度和拍線回彈算出，並以頂尖男選手跳殺的實測平均（拍頭 63 m/s、球 99 m/s）校準。實際紀錄：金氏世界紀錄的最快殺球是印度選手 Satwiksairaj Rankireddy 在 2023 年測試中打出的 565 km/h。</p>
+  </div>
+</section>
+
+<section class="steps" id="steps">
+  <div class="in">
+    <div class="stx"><h2>六點步法</h2><p class="lead">從中心出發，到六個點，再回來。點球場上的位置看腳步順序。</p><div id="stInfo" class="stInfo"></div></div>
+    <svg id="half" viewBox="-3.5 -.5 7 7.7" role="group" aria-label="半場六個方向"></svg>
+  </div>
+</section>
+
+<section class="grips" id="grips">
+  <div class="in"><h2>四種握拍</h2><p class="lead">從拍柄底部看進去的樣子。白色是拍柄，虛線是拍面方向，橘色是拇指，深色三角是虎口，膚色是其他手指。平時要放鬆，碰球那一刻才握緊。</p><div class="gr" id="gr"></div></div>
+</section>
+
+<section class="doubles" id="doubles">
+  <div class="in"><h2>雙打站位與輪轉</h2><p class="lead">下半場的橘色是你和隊友，上半場的白色是對手。</p><div class="db" id="db"></div></div>
+</section>
+</main>
+
+<footer>
+  <div class="in">
+    <div><h2>這個網站用到的效果</h2><p>動態效果來自 <a href="https://libraries.dev/">Libraries.dev</a> 的開源元件（MIT 授權）：</p>
+      <ul><li><b>Liquid metal</b>　招式大字與播放鈕</li><li><b>Distortion waves</b>　換招時的波紋</li><li><b>Voice ring</b>　球速光環</li><li><b>Border beam</b>　目前這招與滑鼠移到的卡片外框</li><li><b>Gooey</b>　鏡頭選單</li><li><b>Thinking orbs</b>　載入與隨機</li></ul></div>
+    <div><h2>說明與參考</h2><p>動作是依教學資料整理後製作的 3D 示意，不是真人動作捕捉。左右方向以右手持拍為準。球員模型來自微軟 Rocketbox（MIT 授權）。實際練習請先暖身，有舊傷先問教練或醫師。</p>
+      <ul><li><a href="https://badminton-tw.com/footwork-fundamentals/">打羽球 Badminton TW：六點步法</a></li><li><a href="https://badmintonhouse.ca/blogs/news/badminton-shot-types-explained">Badminton House：Shot types</a></li><li><a href="https://badminton-insight.com/the-4-grips-in-badminton/">Badminton Insight：4 grips</a></li><li><a href="https://hal-polytechnique.archives-ouvertes.fr/hal-01214304">Cohen 等人：The physics of badminton</a></li><li><a href="https://www.researchgate.net/publication/390631571_Comparing_smash_performance_and_technique_between_elite_male_and_female_international_badminton_players">頂尖男女選手殺球的拍速與球速比較</a></li><li><a href="https://github.com/microsoft/Microsoft-Rocketbox">Microsoft Rocketbox 人物模型</a></li><li><a href="https://www.olympics.com/en/news/fastest-badminton-smash-hit-satwiksairaj-rankireddy-india-guinness-world-record">Olympics.com：565 km/h 殺球紀錄</a></li></ul></div>
+  </div>
+</footer>
+<div class="beam" id="beam" aria-hidden="true"></div>
+<script type="module" src="js/app.js"></script>
+</body>
+</html>
